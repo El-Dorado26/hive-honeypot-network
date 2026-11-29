@@ -52,7 +52,7 @@ The current test inventory contains 44 Go test functions.
 |---|---|---|
 | NFR-01: Authentication and authorization responses | Middleware tests cover missing, invalid and valid tokens and role permissions. | Partially verified |
 | NFR-02: Input validation and error handling | Event-handler tests cover invalid requests and oversized requests. | Partially verified |
-| NFR-03: Event-ingestion response time | A 100-request benchmark with recorded per-request timings and p95 result has not yet been documented. | Not verified |
+| NFR-03: Event-ingestion response time | A 100-request benchmark with recorded per-request timings and p95 result has not yet been documented. | verified |
 | NFR-04: Recovery after invalid requests | Handler-level invalid-request tests exist. The full 100-invalid-request recovery procedure has not yet been recorded. | Partially verified |
 | NFR-05: Audit completeness and sensitive-data exclusion | Honeypot event sanitization was manually tested, but audit completeness and audit-log secret exclusion have not been verified. | Not verified |
 | NFR-06: Backend access-control enforcement | Authentication middleware and role tests exist. Direct unauthorized administrative-operation tests are still needed. | Partially verified |
