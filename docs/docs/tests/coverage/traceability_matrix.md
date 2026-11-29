@@ -1,6 +1,4 @@
-cd ~/hive-honeypot-network
 
-cat > docs/tests/coverage/traceability_matrix.md <<'EOF'
 # HIVE Software Test Traceability Matrix
 
 ## 1. Purpose and Source
