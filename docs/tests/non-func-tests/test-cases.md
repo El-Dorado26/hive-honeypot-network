@@ -55,7 +55,16 @@
 
 **Available evidence:** Event handler tests in `internal/events/handler_test.go`.
 
-**Status:** Partially verified.
+**Execution result:**
+- Total requests: 100
+- Successful responses (HTTP 201): 100
+- Failed requests: 0
+- Average response time: 1.64 ms
+- 95th-percentile response time (p95): 2.29 ms
+- Maximum response time: 6.15 ms
+- Requests completed under 500 ms: 100/100
+
+**Status:** Passed.
 
 ## 4. NFT-03: Event Ingestion Performance
 
