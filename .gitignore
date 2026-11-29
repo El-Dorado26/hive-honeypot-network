@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Honeypot runtime files
+honeypots/ssh_host_key
+honeypots/failed_events.jsonl
+failed_events.jsonl
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Compiled Go binary
+/api
+**/ssh_host_key

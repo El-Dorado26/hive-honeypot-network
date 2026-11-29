@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"strings"
@@ -32,6 +33,11 @@ type Store interface {
 	) ([]database.Event, error)
 }
 
+// Detector evaluates stored events against detection rules.
+type Detector interface {
+	Evaluate(ctx context.Context, event database.Event) error
+}
+
 // EventInput represents the JSON sent by a client.
 type EventInput struct {
 	Source     string          `json:"source"`
@@ -40,9 +46,9 @@ type EventInput struct {
 	EventData  json.RawMessage `json:"event_data"`
 }
 
-// EventHandler handles incoming event requests.
 type EventHandler struct {
-	Store Store
+	Store    Store
+	Detector Detector
 }
 
 // writeJSON sends a JSON response.
@@ -143,10 +149,25 @@ func (h EventHandler) Create(w http.ResponseWriter, r *http.Request) {
 		[]byte(eventData),
 	)
 	if err != nil {
-		// Do not expose internal database details to the client.
+		// Log the error for debugging purposes
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]string{"error": "Could not store event"})
 		return
+	}
+
+	if h.Detector != nil {
+		event := database.Event{
+			ID:         id,
+			Source:     input.Source,
+			EventType:  input.EventType,
+			OccurredAt: input.OccurredAt,
+			EventData:  json.RawMessage(eventData),
+			ReceivedAt: receivedAt,
+		}
+
+		if err := h.Detector.Evaluate(ctx, event); err != nil {
+			log.Printf("Detection evaluation failed for event %d: %v", id, err)
+		}
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{

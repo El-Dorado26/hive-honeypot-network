@@ -1,13 +1,16 @@
 package main
 
 import (
-	"context"
+	"context" //Carries information about a task, including when it should stop or time out.
 	"encoding/json"
 	"log"
-	"net/http"
+	"net/http" //Provides the tools for building an HTTP server and handling web requests.
 	"time"
 
+	"hive-honeypot-network/internal/alerts"
+	"hive-honeypot-network/internal/auth"
 	"hive-honeypot-network/internal/database"
+	"hive-honeypot-network/internal/detection"
 	"hive-honeypot-network/internal/events"
 )
 
@@ -63,29 +66,44 @@ func databaseHealthHandler(dbPing func(context.Context) error) http.HandlerFunc 
 	}
 }
 
-func main() {
-	db, err := database.Open()
+func main() { //the function where program execution begins.
+	db, err := database.Open() //tells HIVE to open the database connection.
 	if err != nil {
 		log.Fatalf("Failed to connect to PostgreSQL: %v", err)
 	}
 	defer db.Close()
 
-	mux := http.NewServeMux()
+	mux := http.NewServeMux() //makes a router, which is like a receptionist who directs people to the correct department.
+	//mux is a multiplexer that matches the URL of each incoming request against a list of registered patterns and calls the handler for the pattern that most closely matches the URL.
 
-	// Existing health endpoints
-	mux.HandleFunc("/health", healthHandler)
-	mux.HandleFunc("/health/db", databaseHealthHandler(db.PingContext))
+	//Existing health endpoints. These endpoints are used to confirm if the API and database are running properly. They are used by monitoring tools to check the health of the system.
+	mux.HandleFunc("/health", healthHandler)                            //Tells the router(receptionist) if someone visits /health, direct their request to healthHandler.
+	mux.HandleFunc("/health/db", databaseHealthHandler(db.PingContext)) //Can HIVE communicate with PostgreSQL properly? If yes, return a 200 OK response. If not, return a 503 Service Unavailable response.
 
 	// Event ingestion and retrieval endpoints
 	store := database.NewDBStore(db)
-	eventHandler := events.EventHandler{Store: store}
+	detectionEngine := detection.NewEngine(store)
+	eventHandler := events.EventHandler{Store: store, Detector: detectionEngine}
+
+	// Alert management endpoints
+	alertHandler := alerts.Handler{Store: store}
+
+	//User registration endpoint
+	registrationHandler := auth.RegistrationHandler{Store: store}
+	mux.HandleFunc("/api/v1/auth/register", registrationHandler.Register)
+
+	// User login endpoint
+	loginHandler := auth.LoginHandler{Store: store}
+	mux.HandleFunc("/api/v1/auth/login", loginHandler.Login)
 
 	mux.HandleFunc("/api/v1/events", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			eventHandler.List(w, r)
+			auth.AuthMiddleware(http.HandlerFunc(eventHandler.List)).ServeHTTP(w, r)
+
 		case http.MethodPost:
 			eventHandler.Create(w, r)
+
 		default:
 			w.Header().Set("Allow", "GET, POST")
 			w.Header().Set("Content-Type", "application/json")
@@ -97,6 +115,13 @@ func main() {
 	})
 
 	addr := ":8080"
+	// Alert management endpoints (ADMIN and ANALYST only)
+	alertsAccess := auth.AuthMiddleware(
+		auth.RequireRole("ADMIN", "ANALYST")(alertHandler),
+	)
+
+	mux.Handle("/api/v1/alerts", alertsAccess)
+	mux.Handle("/api/v1/alerts/", alertsAccess)
 	log.Printf("HIVE API starting on %s", addr)
 
 	if err := http.ListenAndServe(addr, mux); err != nil {
