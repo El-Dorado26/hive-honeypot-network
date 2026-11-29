@@ -180,7 +180,30 @@
 
 **Status:** Partially verified.
 
-## 10. NFT-09: Reproducible Development Setup
+## 10. NFT-09: Automated Test Coverage
+
+**Requirement:** NFR-09
+
+**Objective:** Verify that implemented mandatory functional requirements have corresponding automated tests.
+
+**Test procedure:**
+1. Review the functional requirements traceability matrix.
+2. Identify implemented mandatory functional requirements.
+3. Check that each implemented requirement has corresponding automated tests.
+4. Execute the Go test suite using `go test ./...`.
+5. Review the Go statement coverage report.
+
+**Acceptance criteria:**
+- Implemented mandatory requirements have corresponding automated tests.
+- All automated tests execute successfully.
+- Unimplemented requirements are clearly identified as pending.
+- Test coverage results are documented.
+
+**Available evidence:** The current Go test suite contains 44 test functions across six packages. Overall statement coverage is 50.8%.
+
+**Status:** Partially verified.
+
+## 11. NFT-10: Reproducible Development Setup
 
 **Requirement:** NFR-10
 
@@ -200,9 +223,9 @@
 
 **Status:** Not verified.
 
-## 11. Test Reporting
+## 12. Test Reporting
 
-For every executed test, recording:
+The following information is documented for each executed test:
 
 - Test ID and linked requirement.
 - Execution date and environment.
