@@ -169,6 +169,10 @@ func (h Handler) UpdateStatus(w http.ResponseWriter, r *http.Request, id int64) 
 	defer cancel()
 
 	updated, err := h.Store.UpdateAlertStatus(ctx, id, status)
+	if errors.Is(err, database.ErrInvalidAlertTransition) {
+		http.Error(w, "Invalid alert status transition", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Failed to update alert", http.StatusInternalServerError)
 		return

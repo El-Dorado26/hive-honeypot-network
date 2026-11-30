@@ -57,6 +57,14 @@ type Event struct {
 	ReceivedAt time.Time       `json:"received_at"`
 }
 
+// EventFilters contains optional filters for event searches.
+type EventFilters struct {
+	Source    string
+	EventType string
+	From      *time.Time
+	To        *time.Time
+}
+
 // ListEvents retrieves events in newest first order
 func (db *DBStore) ListEvents(
 	ctx context.Context,
@@ -101,6 +109,63 @@ func (db *DBStore) ListEvents(
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate events: %w", err)
+	}
+
+	return events, nil
+}
+
+// ListEventsFiltered retrieves events matching the supplied filters.
+func (db *DBStore) ListEventsFiltered(
+	ctx context.Context,
+	filters EventFilters,
+	limit int,
+	offset int,
+) ([]Event, error) {
+	rows, err := db.conn.QueryContext(
+		ctx,
+		`SELECT id, source, event_type, occurred_at, event_data, received_at
+		 FROM events
+		 WHERE ($1 = '' OR source = $1)
+		   AND ($2 = '' OR event_type = $2)
+		   AND ($3::timestamptz IS NULL OR occurred_at >= $3)
+		   AND ($4::timestamptz IS NULL OR occurred_at <= $4)
+		 ORDER BY occurred_at DESC, id DESC
+		 LIMIT $5 OFFSET $6`,
+		filters.Source,
+		filters.EventType,
+		filters.From,
+		filters.To,
+		limit,
+		offset,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list filtered events: %w", err)
+	}
+	defer rows.Close()
+
+	events := make([]Event, 0, limit)
+
+	for rows.Next() {
+		var event Event
+		var eventData []byte
+
+		if err := rows.Scan(
+			&event.ID,
+			&event.Source,
+			&event.EventType,
+			&event.OccurredAt,
+			&eventData,
+			&event.ReceivedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan filtered event: %w", err)
+		}
+
+		event.EventData = json.RawMessage(eventData)
+		events = append(events, event)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate filtered events: %w", err)
 	}
 
 	return events, nil

@@ -15,12 +15,14 @@ import (
 
 // fakeStore imitates database storage without PostgreSQL.
 type fakeStore struct {
-	called     bool
-	fail       bool
-	source     string
-	eventType  string
-	occurredAt time.Time
-	eventData  []byte
+	called         bool
+	fail           bool
+	source         string
+	eventType      string
+	occurredAt     time.Time
+	eventData      []byte
+	filteredCalled bool
+	lastFilters    database.EventFilters
 }
 
 func (f *fakeStore) CreateEvent(
@@ -81,6 +83,18 @@ func (f *fakeStore) ListEvents(
 	}
 
 	return allEvents[offset:end], nil
+}
+
+func (f *fakeStore) ListEventsFiltered(
+	ctx context.Context,
+	filters database.EventFilters,
+	limit int,
+	offset int,
+) ([]database.Event, error) {
+	f.filteredCalled = true
+	f.lastFilters = filters
+
+	return f.ListEvents(ctx, limit, offset)
 }
 
 func sendRequest(
@@ -361,5 +375,83 @@ func TestListEventsHandlesStorageFailure(t *testing.T) {
 
 	if strings.Contains(recorder.Body.String(), "simulated database error") {
 		t.Error("internal storage error must not be exposed to clients")
+	}
+}
+
+func TestListEventsPassesFiltersToStore(t *testing.T) {
+	store := &fakeStore{}
+
+	recorder := sendListRequest(
+		store,
+		"/api/v1/events?source=ssh-honeypot&event_type=login_attempt&from=2026-10-13T08:00:00Z&to=2026-10-13T10:00:00Z",
+	)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s",
+			recorder.Code, recorder.Body.String())
+	}
+
+	if !store.filteredCalled {
+		t.Fatal("expected filtered store method to be called")
+	}
+
+	if store.lastFilters.Source != "ssh-honeypot" {
+		t.Errorf("unexpected source filter: %q", store.lastFilters.Source)
+	}
+
+	if store.lastFilters.EventType != "login_attempt" {
+		t.Errorf("unexpected event_type filter: %q", store.lastFilters.EventType)
+	}
+
+	if store.lastFilters.From == nil || store.lastFilters.From.Format(time.RFC3339) != "2026-10-13T08:00:00Z" {
+		t.Errorf("unexpected from filter: %v", store.lastFilters.From)
+	}
+
+	if store.lastFilters.To == nil || store.lastFilters.To.Format(time.RFC3339) != "2026-10-13T10:00:00Z" {
+		t.Errorf("unexpected to filter: %v", store.lastFilters.To)
+	}
+}
+
+func TestListEventsRejectsInvalidFilters(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+	}{
+		{
+			name: "invalid from timestamp",
+			path: "/api/v1/events?from=not-a-date",
+		},
+		{
+			name: "invalid to timestamp",
+			path: "/api/v1/events?to=not-a-date",
+		},
+		{
+			name: "from later than to",
+			path: "/api/v1/events?from=2026-10-13T11:00:00Z&to=2026-10-13T10:00:00Z",
+		},
+		{
+			name: "empty source",
+			path: "/api/v1/events?source=",
+		},
+		{
+			name: "duplicate source",
+			path: "/api/v1/events?source=ssh-honeypot&source=http-honeypot",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+			recorder := sendListRequest(store, tt.path)
+
+			if recorder.Code != http.StatusBadRequest {
+				t.Errorf("expected status 400, got %d: %s",
+					recorder.Code, recorder.Body.String())
+			}
+
+			if store.filteredCalled {
+				t.Error("database should not be queried for invalid filters")
+			}
+		})
 	}
 }
