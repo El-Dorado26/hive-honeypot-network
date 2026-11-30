@@ -1,18 +1,10 @@
-cd ~/hive-honeypot-network
-
-cat > docs/tests/coverage/traceability_matrix.md <<'EOF'
 # HIVE Software Test Traceability Matrix
 
 ## 1. Purpose and Source
 
-This matrix maps the official HIVE Requirements Specification, version
-1.2, to the implemented functionality and available verification evidence.
+This matrix maps the official HIVE Requirements Specification, version 1.2, to the implemented functionality and available verification evidence.
 
-The specification defines eight mandatory functional requirements
-(FR-01 to FR-08), eight user stories (US-01 to US-08), and ten mandatory
-non-functional requirements (NFR-01 to NFR-10).
-
-
+The specification defines eight mandatory functional requirements (FR-01 to FR-08), eight user stories (US-01 to US-08), and ten mandatory non-functional requirements (NFR-01 to NFR-10).
 
 ## 2. Functional Requirements Traceability
 
@@ -24,7 +16,7 @@ non-functional requirements (NFR-01 to NFR-10).
 | FR-04: Event Ingestion | US-04 | Event handler tests in `internal/events/handler_test.go`; manual end-to-end tests of SSH, HTTP and API honeypot event delivery. | Partially verified |
 | FR-05: Event Normalization and Storage | US-05 | Event validation and handler-level storage interaction tests. Direct database event-store methods have 0% measured Go statement coverage. | Partially verified |
 | FR-06: Detection Rules and Alerts | US-06 | Detection engine tests and alert handler tests in `internal/detection/` and `internal/alerts/`. Manual verification confirmed alert creation and status updates. | Automated and manual tests passed for implemented behavior |
-| FR-07: Dashboard and Event Search | US-07 | Backend event listing, pagination and alert API tests. React dashboard behavior and frontend states have not been verified here. | Partially verified |
+| FR-07: Dashboard and Event Search | US-07 | Backend event listing, pagination and alert API tests. React dashboard behavior and frontend states have not been verified. | Partially verified |
 | FR-08: Audit Logging | US-08 | An audit-log database table exists, but dedicated automated tests for audit completeness, outcomes, secret exclusion and access control were not identified. | Not verified |
 
 ## 3. Automated Test Inventory
@@ -44,7 +36,7 @@ The following Go test files are present:
 | Detection engine | `internal/detection/engine_test.go` |
 | Event handling | `internal/events/handler_test.go` |
 
-The current test inventory contains 44 Go test functions.
+The current test inventory contains 44 Go test functions across 10 test files.
 
 ## 4. Non-Functional Requirements Traceability
 
@@ -63,8 +55,46 @@ The current test inventory contains 44 Go test functions.
 
 ## 5. Go Statement Coverage
 
-Coverage was measured with:
+Coverage was measured using the Go testing and coverage tools.
+
+The commands used were:
 
 ```bash
 go test ./... -coverprofile=coverage.out
 go tool cover -func=coverage.out
+```
+
+The measured overall Go statement coverage was **50.8%**.
+
+The following implemented packages were included in the coverage evidence:
+
+| Package | Statement Coverage |
+|---|---:|
+| `cmd/api` | 13.5% |
+| `internal/alerts` | 62.4% |
+| `internal/auth` | 76.6% |
+| `internal/database` | 0.0% |
+| `internal/detection` | 81.4% |
+| `internal/events` | 81.1% |
+| **Total** | **50.8%** |
+
+The detailed coverage profile is available in `docs/tests/coverage/coverage.out`, and the readable coverage summary is available in `docs/tests/coverage/code_coverage.txt`.
+
+Coverage percentages represent executed Go statements, not the percentage of requirements successfully implemented or verified.
+
+## 6. Traceability Limitations
+
+- Some functional requirements are only partially implemented or verified.
+- The React dashboard has not been implemented, so frontend requirements remain unverified.
+- Application-level audit logging and complete audit validation remain outstanding.
+- Database event-store methods currently have 0% measured statement coverage.
+- Some manual verification results have not yet been converted into automated tests.
+- The reported coverage reflects the tested Go packages and does not establish complete system-wide requirement coverage.
+
+## 7. Conclusion
+
+The traceability matrix connects the HIVE functional and non-functional requirements with available automated tests, manual verification and code coverage evidence.
+
+Several implemented backend requirements have passed their available tests. Other requirements remain partially verified or not verified because their implementation or supporting test evidence is incomplete.
+
+The matrix provides a record of the current testing status and identifies areas requiring further implementation and verification.
