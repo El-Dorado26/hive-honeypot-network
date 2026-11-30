@@ -33,6 +33,16 @@ type Store interface {
 	) ([]database.Event, error)
 }
 
+// FilteredStore supports event searches with optional filters.
+type FilteredStore interface {
+	ListEventsFiltered(
+		ctx context.Context,
+		filters database.EventFilters,
+		limit int,
+		offset int,
+	) ([]database.Event, error)
+}
+
 // Detector evaluates stored events against detection rules.
 type Detector interface {
 	Evaluate(ctx context.Context, event database.Event) error
@@ -190,6 +200,61 @@ func (h EventHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	query := r.URL.Query()
 
+	filters := database.EventFilters{}
+
+	// Parse source and event_type filters.
+	for key, target := range map[string]*string{
+		"source":     &filters.Source,
+		"event_type": &filters.EventType,
+	} {
+		if values, exists := query[key]; exists {
+			if len(values) != 1 {
+				writeJSON(w, http.StatusBadRequest,
+					map[string]string{"error": key + " must be specified once"})
+				return
+			}
+
+			value := strings.TrimSpace(values[0])
+			if value == "" || utf8.RuneCountInString(value) > 100 {
+				writeJSON(w, http.StatusBadRequest,
+					map[string]string{"error": key + " must contain 1 to 100 characters"})
+				return
+			}
+
+			*target = value
+		}
+	}
+
+	// Parse optional RFC3339 time boundaries.
+	for key, target := range map[string]**time.Time{
+		"from": &filters.From,
+		"to":   &filters.To,
+	} {
+		if values, exists := query[key]; exists {
+			if len(values) != 1 {
+				writeJSON(w, http.StatusBadRequest,
+					map[string]string{"error": key + " must be specified once"})
+				return
+			}
+
+			parsed, err := time.Parse(time.RFC3339, values[0])
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest,
+					map[string]string{"error": key + " must be a valid RFC3339 timestamp"})
+				return
+			}
+
+			*target = &parsed
+		}
+	}
+
+	if filters.From != nil && filters.To != nil &&
+		filters.From.After(*filters.To) {
+		writeJSON(w, http.StatusBadRequest,
+			map[string]string{"error": "from must not be later than to"})
+		return
+	}
+
 	if values, exists := query["page"]; exists {
 		if len(values) != 1 {
 			writeJSON(w, http.StatusBadRequest,
@@ -234,7 +299,28 @@ func (h EventHandler) List(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	// Fetch one extra event to determine whether another page exists.
-	events, err := h.Store.ListEvents(ctx, limit+1, offset)
+	var events []database.Event
+	var err error
+
+	hasFilters := filters.Source != "" ||
+		filters.EventType != "" ||
+		filters.From != nil ||
+		filters.To != nil
+
+	if hasFilters {
+		filteredStore, ok := h.Store.(FilteredStore)
+		if !ok {
+			writeJSON(w, http.StatusInternalServerError,
+				map[string]string{"error": "Filtered event search is unavailable"})
+			return
+		}
+
+		events, err = filteredStore.ListEventsFiltered(
+			ctx, filters, limit+1, offset,
+		)
+	} else {
+		events, err = h.Store.ListEvents(ctx, limit+1, offset)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]string{"error": "Could not retrieve events"})

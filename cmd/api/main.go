@@ -12,6 +12,7 @@ import (
 	"hive-honeypot-network/internal/database"
 	"hive-honeypot-network/internal/detection"
 	"hive-honeypot-network/internal/events"
+	"hive-honeypot-network/internal/rules"
 )
 
 type HealthResponse struct {
@@ -122,6 +123,29 @@ func main() { //the function where program execution begins.
 
 	mux.Handle("/api/v1/alerts", alertsAccess)
 	mux.Handle("/api/v1/alerts/", alertsAccess)
+	// Detection rule management endpoints
+	ruleHandler := rules.Handler{Store: store, Audit: store}
+
+	rulesReadAccess := auth.AuthMiddleware(
+		auth.RequireRole("ADMIN", "ANALYST")(ruleHandler),
+	)
+
+	rulesWriteAccess := auth.AuthMiddleware(
+		auth.RequireRole("ADMIN")(ruleHandler),
+	)
+
+	rulesAccess := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			rulesReadAccess.ServeHTTP(w, r)
+			return
+		}
+
+		rulesWriteAccess.ServeHTTP(w, r)
+	})
+
+	mux.Handle("/api/v1/rules", rulesAccess)
+	mux.Handle("/api/v1/rules/", rulesAccess)
+
 	log.Printf("HIVE API starting on %s", addr)
 
 	if err := http.ListenAndServe(addr, mux); err != nil {

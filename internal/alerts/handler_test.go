@@ -36,6 +36,15 @@ func (f *fakeStore) UpdateAlertStatus(ctx context.Context, id int64, status stri
 		return false, nil
 	}
 
+	validTransition :=
+		(f.alert.Status == "NEW" && status == "ACKNOWLEDGED") ||
+			(f.alert.Status == "ACKNOWLEDGED" && status == "RESOLVED")
+
+	if !validTransition {
+		return false, database.ErrInvalidAlertTransition
+	}
+
+	f.alert.Status = status
 	f.updatedStatus = status
 	return true, nil
 }
@@ -141,6 +150,9 @@ func TestResolveAlert(t *testing.T) {
 		alert: newTestAlert(),
 	}
 
+	// First transition: NEW -> ACKNOWLEDGED.
+	store.alert.Status = "ACKNOWLEDGED"
+
 	handler := Handler{Store: store}
 
 	body := `{"status":"RESOLVED"}`
@@ -161,7 +173,31 @@ func TestResolveAlert(t *testing.T) {
 		t.Fatalf("expected RESOLVED, got %s", store.updatedStatus)
 	}
 }
+func TestRejectDirectResolution(t *testing.T) {
+	store := &fakeStore{
+		alert: newTestAlert(),
+	}
 
+	handler := Handler{Store: store}
+
+	body := `{"status":"RESOLVED"}`
+	req := httptest.NewRequest(
+		http.MethodPatch,
+		"/api/v1/alerts/1",
+		strings.NewReader(body),
+	)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected status 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if store.updatedStatus != "" {
+		t.Fatal("invalid transition should not update the alert")
+	}
+}
 func TestRejectInvalidAlertStatus(t *testing.T) {
 	store := &fakeStore{
 		alert: newTestAlert(),

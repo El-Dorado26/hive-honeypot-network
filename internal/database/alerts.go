@@ -2,8 +2,13 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
+
+// ErrInvalidAlertTransition indicates that an alert cannot move
+// from its current status to the requested status.
+var ErrInvalidAlertTransition = errors.New("invalid alert status transition")
 
 // ListAlerts retrieves alerts in newest first order.
 func (db *DBStore) ListAlerts(
@@ -91,7 +96,12 @@ func (db *DBStore) UpdateAlertStatus(
 		ctx,
 		`UPDATE alerts
 		 SET status = $1
-		 WHERE id = $2`,
+		 WHERE id = $2
+		   AND (
+		       (status = 'NEW' AND $1 = 'ACKNOWLEDGED')
+		       OR
+		       (status = 'ACKNOWLEDGED' AND $1 = 'RESOLVED')
+		   )`,
 		status,
 		id,
 	)
@@ -104,5 +114,23 @@ func (db *DBStore) UpdateAlertStatus(
 		return false, fmt.Errorf("check alert update: %w", err)
 	}
 
-	return rowsAffected == 1, nil
+	if rowsAffected == 1 {
+		return true, nil
+	}
+
+	var exists bool
+	err = db.conn.QueryRowContext(
+		ctx,
+		`SELECT EXISTS (SELECT 1 FROM alerts WHERE id = $1)`,
+		id,
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check alert existence: %w", err)
+	}
+
+	if exists {
+		return false, ErrInvalidAlertTransition
+	}
+
+	return false, nil
 }
