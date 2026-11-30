@@ -50,16 +50,16 @@ The current test inventory contains 44 Go test functions.
 
 | Requirement | Verification Evidence Available | Current Status |
 |---|---|---|
-| NFR-01: Authentication and authorization responses | Middleware tests cover missing, invalid and valid tokens and role permissions. | Partially verified |
-| NFR-02: Input validation and error handling | Event-handler tests cover invalid requests and oversized requests. | Partially verified |
-| NFR-03: Event-ingestion response time | A 100-request benchmark with recorded per-request timings and p95 result has not yet been documented. | verified |
-| NFR-04: Recovery after invalid requests | Handler-level invalid-request tests exist. The full 100-invalid-request recovery procedure has not yet been recorded. | Partially verified |
-| NFR-05: Audit completeness and sensitive-data exclusion | Honeypot event sanitization was manually tested, but audit completeness and audit-log secret exclusion have not been verified. | Not verified |
-| NFR-06: Backend access-control enforcement | Authentication middleware and role tests exist. Direct unauthorized administrative-operation tests are still needed. | Partially verified |
-| NFR-07: Dashboard state handling | Frontend loading, empty-result and API-error states have not been verified. | Not verified |
-| NFR-08: Common event schema | Event ingestion and honeypot integrations have been tested, but a complete schema-conformance test across integrations is still needed. | Partially verified |
-| NFR-09: Automated test coverage of Must requirements | This traceability matrix and Go coverage report provide initial evidence. Several requirements still lack automated tests. | Partially verified |
-| NFR-10: Reproducible development setup | Setup documentation exists, but a clean-environment reproduction test has not been recorded. | Not verified |
+| NFR-01: Authentication and authorization responses | Automated middleware tests and live API checks. Unauthenticated event and alert requests returned HTTP 401; authenticated event retrieval returned HTTP 200. | Passed for tested endpoints |
+| NFR-02: Input validation and error handling | Invalid JSON, missing timestamps, empty source values and invalid event-data types returned HTTP 400. Unsupported content types returned HTTP 415. A valid event was accepted afterward with HTTP 201. | Passed |
+| NFR-03: Event-ingestion response time | A test of 100 valid event submissions resulted in 100 successful responses, zero failures, an average response time of 1.64 ms, a p95 response time of 2.29 ms and a maximum of 6.15 ms. All requests were below the 500 ms target. | Passed |
+| NFR-04: Recovery after invalid requests | The API processed 100 malformed requests, returning HTTP 400 for all of them. The service remained operational, and a subsequent valid event submission returned HTTP 201 without restarting the API. | Passed |
+| NFR-05: Audit completeness and sensitive-data exclusion | The `audit_logs` database table exists in the migration, but application-level audit logging, audit completeness and secret exclusion have not been fully implemented or verified. | Not verified |
+| NFR-06: Backend access-control enforcement | Automated role-middleware tests confirmed that administrator and analyst permissions were accepted for their permitted roles, while an analyst attempting an administrator-only operation received HTTP 403. Live checks also confirmed HTTP 401 for missing authentication. Live testing with separate lower-privilege accounts remains outstanding. | Partially verified |
+| NFR-07: Dashboard state handling | The React frontend has not been implemented. Loading, empty-result and API-error states therefore could not be tested. | Not verified |
+| NFR-08: Common event schema | SSH, HTTP and simulated API honeypot implementations were inspected and manually tested for common event fields: `source`, `event_type`, `occurred_at` and `event_data`. Complete automated schema-conformance testing remains outstanding. | Partially verified |
+| NFR-09: Automated test coverage of Must requirements | Go tests passed across six implemented packages. The coverage report records 50.8% overall statement coverage, with 44 test functions across 10 test files. Several requirements still lack automated tests. | Partially verified |
+| NFR-10: Reproducible development setup | The README setup instructions were used to build and run the API. PostgreSQL connectivity was confirmed through `/health/db`, which returned HTTP 200. Go tests passed. Reproduction in a completely clean environment has not been independently tested. | Passed with qualification |
 
 ## 5. Go Statement Coverage
 
